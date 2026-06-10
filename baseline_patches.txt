@@ -1,0 +1,69 @@
+BASELINE PATCHES
+================
+Commit: 77c5a67034a7daa869066d1955b06cdca49f9887
+Date:   2026-06-09
+Hardware: v6e-1 (single TPU chip)
+
+
+PATCH 1 — Volatile /tmp checkpoint and tensorboard paths
+---------------------------------------------------------
+File:    scripts/config.py
+Problem: CKPT_DIR, INTERMEDIATE_CKPT_DIR, and TENSORBOARD_DIR all pointed
+         at /tmp/content/... which is wiped on VM reboot. A multi-hour
+         training run would lose all checkpoints and logs on any restart.
+Fix:     Redirected all three to ~/tpu-2026/outputs/ (persistent home dir).
+
+  Before:
+    INTERMEDIATE_CKPT_DIR = "/tmp/content/intermediate_ckpt/"
+    CKPT_DIR              = "/tmp/content/ckpts/"
+    TENSORBOARD_DIR       = "/tmp/content/tmp/tensorboard/grpo"
+
+  After:
+    _HOME = os.path.expanduser("~")
+    INTERMEDIATE_CKPT_DIR = f"{_HOME}/tpu-2026/outputs/ckpts/intermediate/"
+    CKPT_DIR              = f"{_HOME}/tpu-2026/outputs/ckpts/"
+    TENSORBOARD_DIR       = f"{_HOME}/tpu-2026/outputs/tensorboard/"
+
+
+PATCH 2 — Wrong username hardcoded in run_tmux.sh
+--------------------------------------------------
+File:    scripts/run_tmux.sh
+Problem: REPO and VENV paths were hardcoded to a different user
+         (boris_bolliet_cmbagent_community). Script failed immediately.
+Fix:     Updated both paths to ext_elinajin2004_gmail_com and added a
+         timestamped log filename keyed to the git commit short SHA.
+
+
+PATCH 3 — W&B crash without API key
+-------------------------------------
+File:    scripts/.env  (new file, gitignored)
+Problem: train.py correctly skips wandb when WANDB_API_KEY is absent, but
+         tunix's internal MetricsLoggerOptions unconditionally calls
+         wandb.init(anonymous="allow") regardless. Newer wandb (>=0.18)
+         raises UsageError even for anonymous init without auth.
+         Traceback: wandb.errors.errors.UsageError: No API key configured.
+Fix:     Added WANDB_MODE=disabled to scripts/.env so load_dotenv() sets
+         it before wandb is imported. This suppresses all wandb calls
+         without requiring an API key. TensorBoard logging is unaffected.
+
+
+PATCH 4 — TFDS ARRAY_RECORD / protobuf incompatibility  [PENDING]
+------------------------------------------------------------------
+File:    scripts/data.py  line 63
+Problem: tfds.data_source() is called with
+           builder_kwargs={"file_format": tfds.core.FileFormat.ARRAY_RECORD}
+         The installed protobuf (>=4.x) is incompatible with how TFDS
+         constructs the ARRAY_RECORD builder, raising:
+           RuntimeError: 'google._upb._message.FieldDescriptor' object
+           has no attribute 'label'
+Fix:     Dropped the file_format kwarg entirely (option a). TFDS falls back
+         to its default format which does not trigger the protobuf issue.
+
+  Before:
+    data = tfds.data_source("gsm8k", split=split, data_dir=data_dir,
+               builder_kwargs={"file_format": tfds.core.FileFormat.ARRAY_RECORD},
+               download=True)
+
+  After:
+    data = tfds.data_source("gsm8k", split=split, data_dir=data_dir,
+               download=True)

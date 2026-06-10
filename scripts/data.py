@@ -9,13 +9,15 @@ answer between <answer>...</answer>. The reward functions later check
 both the format and the number itself.
 """
 import csv
+import glob
 import os
 import shutil
 from pathlib import Path
 
 import grain
 import kagglehub
-import tensorflow_datasets as tfds
+import tensorflow as tf
+from array_record.python.array_record_data_source import ArrayRecordDataSource
 
 # Special tokens used by the policy and parsed by the reward fns.
 reasoning_start = "<reasoning>"
@@ -54,19 +56,28 @@ def _download_kaggle_dataset(target_dir: str = "./data/gsm8k") -> str:
     return target_dir
 
 
+def _load_array_records(data_dir: str, split: str) -> list[dict]:
+    pattern = os.path.join(data_dir, "gsm8k", "**", f"gsm8k-{split}.array_record-*")
+    files = sorted(glob.glob(pattern, recursive=True))
+    if not files:
+        raise FileNotFoundError(f"No ArrayRecord files found for split '{split}' in {data_dir}")
+    records = []
+    for raw in ArrayRecordDataSource(files):
+        ex = tf.train.Example()
+        ex.ParseFromString(raw)
+        def _get(key):
+            vals = ex.features.feature[key].bytes_list.value
+            return vals[0].decode("utf-8") if vals else ""
+        records.append({"question": _get("question"), "answer": _get("answer")})
+    return records
+
+
 def get_dataset(data_dir: str, split: str = "train", source: str = "tfds") -> grain.MapDataset:
     """Return a grain.MapDataset of {prompts, question, answer} dicts."""
     os.makedirs(data_dir, exist_ok=True)
 
     if source == "tfds":
-        import tensorflow_datasets.text.gsm8k  # noqa: F401  (registers the builder)
-        data = tfds.data_source(
-            "gsm8k",
-            split=split,
-            data_dir=data_dir,
-            builder_kwargs={"file_format": tfds.core.FileFormat.ARRAY_RECORD},
-            download=True,
-        )
+        data = _load_array_records(data_dir, split)
     elif source == "kaggle":
         kaggle_dir = _download_kaggle_dataset(data_dir)
         csv_path = os.path.join(kaggle_dir, f"main_{split}.csv")

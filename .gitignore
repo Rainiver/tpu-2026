@@ -24,6 +24,10 @@ data/
 
 # run artifacts (checkpoints, wandb local cache, log files)
 ckpts_backup/
+outputs/ckpts/
+outputs/logs/
+outputs/tensorboard/
+*.tfevents.*
 wandb/
 scripts/wandb/
 scripts/*.log

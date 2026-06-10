@@ -65,10 +65,10 @@ WARMUP_STEPS = 0.1 * MAX_STEPS
 MAX_GRAD_NORM = 0.1        # tight clipping keeps KL well-behaved
 
 # ====== Checkpointing ======
-# NOTE: /tmp is volatile. For long runs, point this at persistent storage.
-INTERMEDIATE_CKPT_DIR = "/tmp/content/intermediate_ckpt/"
-CKPT_DIR = "/tmp/content/ckpts/"
-TENSORBOARD_DIR = "/tmp/content/tmp/tensorboard/grpo"
+_HOME = os.path.expanduser("~")
+INTERMEDIATE_CKPT_DIR = f"{_HOME}/tpu-2026/outputs/ckpts/intermediate/"
+CKPT_DIR = f"{_HOME}/tpu-2026/outputs/ckpts/"
+TENSORBOARD_DIR = f"{_HOME}/tpu-2026/outputs/tensorboard/"
 SAVE_INTERVAL_STEPS = 500
 MAX_TO_KEEP = 4
 
